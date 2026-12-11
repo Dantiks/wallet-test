@@ -11,13 +11,30 @@ services:
       timeout: 5s
       retries: 10
 
-  app:
-    build: .
+  # One-off job: applies migrations exactly once, before any replica starts.
+  migrate:
+    build:
+      context: .
+      target: deps
+    command: ["npx", "prisma", "migrate", "deploy"]
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/postgres
     depends_on:
       db:
         condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runtime
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/postgres
+    deploy:
+      replicas: 2
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   nginx:
     image: nginx:alpine
@@ -26,7 +43,8 @@ services:
     ports:
       - "3000:80"
     depends_on:
-      - app
+      app:
+        condition: service_healthy
 
 volumes:
   db-data:
