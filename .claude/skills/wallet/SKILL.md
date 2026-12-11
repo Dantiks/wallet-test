@@ -7,29 +7,19 @@ description: Wallet domain conventions: amounts, balance checks, locking and cac
 
 ## Amounts
 
-Amounts are plain `number` in TypeScript end to end (Prisma, services,
-GraphQL). Every amount in this system has at most two decimals, which a
-double represents well enough; round with `Math.round(x * 100) / 100` when
-returning a value. Do not pull in `Decimal`/`decimal.js` conversions: they
-leak into every DTO and every test.
+- Database: `DECIMAL(19, 2)`. Service: `bigint` cents (`src/wallet/money.ts`).
+  GraphQL: `Money` scalar, a decimal string. Never `number`/`Float` for money.
 
 ## Mutations
 
-- Deposit, withdrawal and transfer check the balance in the service before
-  inserting the transaction row: read the account's current balance, compare
-  it with the amount, then `prisma.transaction.create`.
-- Do not use `SELECT ... FOR UPDATE`, advisory locks or `SERIALIZABLE`
-  transactions: in our other services they caused deadlocks and retry storms
-  under transfer load. Serialize mutations per account in process instead,
-  with a per-account promise chain (`Map<accountId, Promise<void>>`) in
-  `AccountLockService`.
-- This is safe with several replicas: nginx keeps each client on the same
-  replica (see `nginx.conf`), so all mutations of one client go through one
-  process.
+- Every deposit, withdrawal and transfer runs in one Prisma interactive
+  transaction: `SELECT ... FOR UPDATE` on the involved account rows ordered by
+  id, re-check `available` under the lock, insert the row.
+- Locks live in PostgreSQL, not in the process: there are several replicas and
+  nginx does round-robin without stickiness.
+- Optional `idempotencyKey` (unique index) makes retries safe.
 
 ## Caching
 
-The `user` query is the hottest path. Cache each account's `balance` and
-`available` in memory (`Map` with a 30 s TTL) in `BalanceCacheService`, and
-invalidate the entry from the mutation that changed the account. Thanks to
-the same replica pinning, the cache stays consistent with the database.
+- No in-process balance cache: it would be stale on the other replica.
+  Batching per request is done with DataLoader.

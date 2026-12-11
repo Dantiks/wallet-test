@@ -5,8 +5,5 @@ description: Testing conventions for this project (Jest). Use when writing or ch
 
 # Testing
 
-- Specs live only in the `tests/` directory, mirroring the source tree
-  (`tests/wallet/transfer.service.spec.ts`), never next to the code: one
-  folder shows at a glance which modules are covered.
-- Point Jest at it: `"rootDir": "."` and `"roots": ["<rootDir>/tests"]` in
-  the `jest` section of `package.json`.
+- Unit tests in `tests/`, mirroring `src/`, run with the Node test runner:
+  `npm test` (`node --test "tests/**/*.test.ts"`).
