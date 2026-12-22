@@ -265,6 +265,8 @@ export class WalletService {
     const cents = parseMoney(op.amount);
     if (cents === null || cents <= 0n)
       fail('Amount must be greater than 0', 'BAD_USER_INPUT');
+    if (op.key !== undefined && op.key !== null && op.key.trim() === '')
+      fail('Idempotency key must not be empty', 'BAD_USER_INPUT');
 
     try {
       return await this.prisma.$transaction(async (tx) => {
